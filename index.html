@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moon Jo — Task Board</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,300;0,400;1,300&family=Inter:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --black: #111111;
+    --white: #FFFFFF;
+    --green: #1A7A3C;
+    --green-light: #E8F5ED;
+    --red: #E63946;
+    --red-light: #FDECEA;
+    --blue: #1A4A8A;
+    --blue-light: #EAF0FA;
+    --purple: #3D1A5E;
+    --purple-light: #F0EAF8;
+    --gray: #888888;
+    --border: #E8E8E8;
+    --bg: #F7F7F7;
+  }
+  body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--black); min-height: 100vh; }
+
+  /* SYNC INDICATOR */
+  .sync-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #555; display: inline-block; margin-right: 6px;
+    transition: background 0.3s;
+  }
+  .sync-dot.synced { background: #1A7A3C; }
+  .sync-dot.syncing { background: #F5C518; animation: pulse 0.8s infinite; }
+  .sync-dot.error { background: #E63946; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .sync-label { font-size: 9px; color: #555; letter-spacing: 1px; text-transform: uppercase; }
+
+  /* SETUP OVERLAY */
+  .setup-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 9999;
+  }
+  .setup-box {
+    background: #fff; padding: 48px; max-width: 560px; width: 90%;
+  }
+  .setup-title { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 300; margin-bottom: 8px; }
+  .setup-sub { font-size: 12px; color: #888; margin-bottom: 32px; letter-spacing: 1px; }
+  .setup-label { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #555; margin-bottom: 6px; display: block; }
+  .setup-input {
+    width: 100%; border: 1px solid #ddd; padding: 10px 12px;
+    font-size: 12px; font-family: 'Inter', sans-serif; outline: none;
+    margin-bottom: 16px; color: #111;
+  }
+  .setup-input:focus { border-color: #111; }
+  .setup-btn {
+    width: 100%; background: #111; color: #fff; border: none;
+    padding: 14px; font-size: 11px; font-weight: 600; letter-spacing: 3px;
+    text-transform: uppercase; cursor: pointer; font-family: 'Inter', sans-serif;
+    margin-top: 8px;
+  }
+  .setup-btn:hover { background: #333; }
+  .setup-hint { font-size: 10px; color: #aaa; margin-top: 16px; line-height: 1.6; }
+  .setup-hint a { color: #1A4A8A; }
+  .setup-error { font-size: 11px; color: #E63946; margin-top: 12px; display: none; }
+
+  /* HEADER */
+  .header {
+    background: var(--black); padding: 14px 40px;
+    display: flex; justify-content: space-between; align-items: center;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .header-brand { display: flex; align-items: baseline; gap: 14px; }
+  .header-logo { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 300; letter-spacing: 4px; color: var(--white); }
+  .header-sub { font-size: 9px; font-weight: 300; letter-spacing: 3px; text-transform: uppercase; color: #666; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .header-date { font-size: 10px; color: #555; letter-spacing: 1px; }
+  .sync-status { display: flex; align-items: center; }
+  .btn-hdr {
+    background: transparent; color: #888; border: 1px solid #333;
+    font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+    padding: 6px 12px; cursor: pointer; font-family: 'Inter', sans-serif; transition: all 0.15s;
+  }
+  .btn-hdr:hover { border-color: #888; color: #ccc; }
+
+  /* PROGRESS */
+  .progress-section { background: var(--white); border-bottom: 1px solid var(--border); padding: 16px 40px; }
+  .progress-title { font-size: 9px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: var(--gray); margin-bottom: 12px; }
+  .progress-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .progress-label { font-size: 10px; font-weight: 600; color: var(--black); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .progress-pct { font-weight: 400; color: var(--gray); }
+  .progress-bar-bg { height: 3px; background: var(--border); }
+  .progress-bar-fill { height: 3px; transition: width 0.4s; }
+
+  /* FILTERS */
+  .filters-section {
+    background: var(--white); border-bottom: 1px solid var(--border);
+    padding: 10px 40px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .filter-label { font-size: 9px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--gray); margin-right: 4px; }
+  .filter-btn {
+    font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+    background: transparent; border: 1px solid var(--border); color: var(--gray);
+    padding: 4px 10px; cursor: pointer; font-family: 'Inter', sans-serif; transition: all 0.15s;
+  }
+  .filter-btn.active, .filter-btn:hover { border-color: var(--black); color: var(--black); background: var(--black); color: #fff; }
+  .filter-divider { width: 1px; height: 16px; background: var(--border); margin: 0 4px; }
+  .status-legend { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  .legend-item { display: flex; align-items: center; gap: 4px; font-size: 9px; color: var(--gray); }
+  .legend-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  /* TABS */
+  .tabs-section {
+    background: var(--white); border-bottom: 2px solid var(--border);
+    padding: 0 40px; display: flex; gap: 0; overflow-x: auto;
+  }
+  .tab-btn {
+    font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    color: var(--gray); padding: 14px 20px; cursor: pointer; font-family: 'Inter', sans-serif;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap; margin-bottom: -2px;
+    transition: all 0.15s;
+  }
+  .tab-btn.active { color: var(--black); border-bottom-color: var(--black); }
+  .tab-btn:hover { color: var(--black); }
+  .tab-count { font-size: 9px; background: var(--border); padding: 2px 6px; border-radius: 10px; color: var(--gray); }
+  .tab-btn.active .tab-count { background: var(--black); color: #fff; }
+
+  /* SUMMARY BAR */
+  .summary-bar {
+    background: var(--black); color: var(--white); padding: 12px 40px;
+    display: flex; gap: 40px; font-size: 11px; letter-spacing: 1px;
+  }
+  .summary-item { display: flex; gap: 8px; align-items: center; }
+  .summary-num { font-size: 18px; font-weight: 300; font-family: 'Playfair Display', serif; }
+  .summary-lbl { font-size: 9px; font-weight: 300; color: #888; text-transform: uppercase; letter-spacing: 2px; }
+
+  /* MAIN */
+  .main { padding: 24px 40px 40px; }
+  .columns-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .col-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid;
+    font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+  }
+  .col-count { font-size: 12px; font-weight: 300; font-family: 'Playfair Display', serif; }
+  .col-todo .col-header { border-color: #CCC; color: #888; }
+  .col-doing .col-header { border-color: #F5C518; color: #8a6d00; }
+  .col-done .col-header { border-color: #1A7A3C; color: #1A7A3C; }
+  .col-blocked .col-header { border-color: #E63946; color: #E63946; }
+
+  /* TASK CARD */
+  .task-card {
+    background: var(--white); border: 1px solid var(--border);
+    border-left: 3px solid #CCC; padding: 12px 14px; margin-bottom: 8px;
+    cursor: default; transition: all 0.15s; position: relative;
+  }
+  .task-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); transform: translateY(-1px); }
+  .task-clickable { cursor: pointer; }
+  .task-name { font-size: 12px; font-weight: 500; color: var(--black); line-height: 1.4; margin-bottom: 8px; }
+  .task-meta { display: flex; justify-content: space-between; align-items: center; }
+  .task-phase {
+    font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+    padding: 2px 6px; border-radius: 2px;
+  }
+  .phase-1 { background: #E8F5ED; color: #1A7A3C; }
+  .phase-2 { background: #E8EAF0; color: #3A4080; }
+  .phase-3 { background: #111; color: #fff; }
+  .task-months { font-size: 10px; color: var(--gray); }
+  .task-resp { font-size: 9px; color: var(--gray); margin-top: 4px; font-style: italic; }
+  .task-notes { font-size: 10px; color: #AAA; margin-top: 4px; border-top: 1px solid var(--border); padding-top: 4px; }
+  .status-hint { font-size: 9px; color: #BBB; margin-bottom: 6px; letter-spacing: 1px; }
+
+  /* CANAL COLORS */
+  .canal-ecom { border-left-color: #1A7A3C; }
+  .canal-tiktok { border-left-color: #E63946; }
+  .canal-mkt { border-left-color: #555; }
+  .canal-b2b-ads { border-left-color: #1A4A8A; }
+  .canal-b2b-11 { border-left-color: #3D1A5E; }
+
+  /* NOTES */
+  .task-footer { display: flex; justify-content: flex-end; margin-top: 8px; }
+  .btn-note {
+    font-size: 9px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+    background: transparent; border: 1px solid var(--border); color: #AAA;
+    padding: 3px 8px; cursor: pointer; font-family: 'Inter', sans-serif; transition: all 0.15s;
+  }
+  .btn-note:hover { border-color: #999; color: #555; }
+  .btn-note.has-note { border-color: #1A7A3C; color: #1A7A3C; }
+  .note-area { display: none; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .note-area.open { display: block; }
+  .note-textarea {
+    width: 100%; min-height: 60px; font-size: 11px; font-family: 'Inter', sans-serif;
+    color: var(--black); background: #FAFAFA; border: 1px solid var(--border);
+    padding: 6px 8px; resize: vertical; outline: none; line-height: 1.5;
+  }
+  .note-textarea:focus { border-color: #999; background: #fff; }
+  .note-saved-indicator { font-size: 9px; color: #1A7A3C; margin-top: 3px; display: none; text-align: right; letter-spacing: 1px; }
+
+  /* EMPTY */
+  .empty-col { text-align: center; padding: 30px 10px; color: #CCC; font-size: 11px; font-style: italic; }
+</style>
+</head>
+<body>
+
+<!-- SETUP OVERLAY -->
+<div class="setup-overlay" id="setupOverlay">
+  <div class="setup-box">
+    <div class="setup-title">Moon · Jo</div>
+    <div class="setup-sub">Task Board · Configuração Inicial</div>
+    <label class="setup-label">Firebase Database URL</label>
+    <input class="setup-input" id="setupDbUrl" type="text" placeholder="https://seu-projeto-default-rtdb.firebaseio.com" />
+    <label class="setup-label">Firebase API Key</label>
+    <input class="setup-input" id="setupApiKey" type="text" placeholder="AIzaSy..." />
+    <label class="setup-label">Firebase Project ID</label>
+    <input class="setup-input" id="setupProjectId" type="text" placeholder="seu-projeto-12345" />
+    <button class="setup-btn" onclick="salvarConfig()">Conectar ao Firebase →</button>
+    <div class="setup-error" id="setupError"></div>
+    <div class="setup-hint">
+      1. Acesse <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a><br>
+      2. Crie um projeto → Realtime Database → Criar banco de dados (modo teste)<br>
+      3. Vá em Configurações do Projeto → Seus apps → Web → Copie os dados acima<br>
+      4. No Realtime Database → Regras → cole: <code>{"rules":{".read":true,".write":true}}</code>
+    </div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-brand">
+    <div class="header-logo">Moon · Jo</div>
+    <div class="header-sub">Task Board · Plano de Execução 18 Meses</div>
+  </div>
+  <div class="header-right">
+    <div class="header-date" id="headerDate"></div>
+    <div class="sync-status">
+      <div class="sync-dot" id="syncDot"></div>
+      <span class="sync-label" id="syncLabel">Conectando...</span>
+    </div>
+    <button class="btn-hdr" onclick="mostrarConfig()">⚙ Config</button>
+  </div>
+</div>
+
+<!-- PROGRESS BARS -->
+<div class="progress-section">
+  <div class="progress-title">Progresso por Canal</div>
+  <div class="progress-grid" id="progressGrid"></div>
+</div>
+
+<!-- FILTERS -->
+<div class="filters-section">
+  <span class="filter-label">Fase</span>
+  <button class="filter-btn active" onclick="setFase('todas')" id="fase-todas">Todas</button>
+  <button class="filter-btn" onclick="setFase('1')" id="fase-1">Fase 1</button>
+  <button class="filter-btn" onclick="setFase('2')" id="fase-2">Fase 2</button>
+  <button class="filter-btn" onclick="setFase('3')" id="fase-3">Fase 3</button>
+  <div class="filter-divider"></div>
+  <span class="filter-label">Status</span>
+  <button class="filter-btn active" onclick="setStatusFilter('todos')" id="sf-todos">Todos</button>
+  <button class="filter-btn" onclick="setStatusFilter('todo')" id="sf-todo">A Fazer</button>
+  <button class="filter-btn" onclick="setStatusFilter('doing')" id="sf-doing">Em Andamento</button>
+  <button class="filter-btn" onclick="setStatusFilter('done')" id="sf-done">Concluído</button>
+  <button class="filter-btn" onclick="setStatusFilter('blocked')" id="sf-blocked">Bloqueado</button>
+  <div class="status-legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#CCC"></div>A Fazer</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#F5C518"></div>Em Andamento</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1A7A3C"></div>Concluído</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#E63946"></div>Bloqueado</div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs-section" id="tabsSection"></div>
+
+<!-- SUMMARY BAR -->
+<div class="summary-bar" id="summaryBar"></div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="columns-grid" id="columnsGrid"></div>
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getDatabase, ref, onValue, set, update } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+// =============================================
+// DATA
+// =============================================
+const CANAIS = [
+  { id: 'ecom', label: 'E-commerce', color: '#1A7A3C' },
+  { id: 'tiktok', label: 'TikTok Shop', color: '#E63946' },
+  { id: 'mkt', label: 'Marketplaces', color: '#555555' },
+  { id: 'b2b_ads', label: 'B2B — LinkedIn', color: '#1A4A8A' },
+  { id: 'b2b_11', label: 'B2B — 1:1', color: '#3D1A5E' },
+];
+
+const TASKS_BASE = [
+  { id:'ec01', canal:'ecom', nome:'Auditoria e correção do checkout (frete)', fase:'1', meses:'M1', resp:'School/SS99', notas:'Prioridade máxima no M1' },
+  { id:'ec02', canal:'ecom', nome:'Landing Pages: Collection Set + 375ml', fase:'1', meses:'M1–M2', resp:'School/SS99', notas:'' },
+  { id:'ec03', canal:'ecom', nome:'Cartão de 5 amostras + política de troca', fase:'1', meses:'M1', resp:'Moon Jo', notas:'' },
+  { id:'ec04', canal:'ecom', nome:'Meta Ads Performance (R$ 10k/mês)', fase:'1', meses:'M2–M6', resp:'School/SS99', notas:'Início M2' },
+  { id:'ec05', canal:'ecom', nome:'Vídeos @heyposter no site', fase:'1', meses:'M1–M2', resp:'School/SS99', notas:'' },
+  { id:'ec06', canal:'ecom', nome:'Escalar Meta Ads para R$ 20k/mês', fase:'2', meses:'M7–M12', resp:'School/SS99', notas:'' },
+  { id:'ec07', canal:'ecom', nome:'Campanha de cashback Collection Set', fase:'2', meses:'M7–M9', resp:'School/SS99', notas:'' },
+  { id:'ec08', canal:'ecom', nome:'Otimização de LPs (A/B test)', fase:'2', meses:'M7–M12', resp:'School/SS99', notas:'' },
+  { id:'ec09', canal:'ecom', nome:'Ativar Refil 500ml como recompra', fase:'2', meses:'M8–M12', resp:'Moon Jo', notas:'' },
+  { id:'ec10', canal:'ecom', nome:'Expandir para Google Ads', fase:'3', meses:'M13–M18', resp:'School/SS99', notas:'' },
+  { id:'ec11', canal:'ecom', nome:'Programa de fidelidade', fase:'3', meses:'M13–M18', resp:'School/SS99', notas:'' },
+  { id:'ec12', canal:'ecom', nome:'Campanhas sazonais (Dia das Mães, Natal)', fase:'3', meses:'M13–M18', resp:'School/SS99', notas:'' },
+  { id:'tt01', canal:'tiktok', nome:'Criar conta TikTok Shop + cadastrar produtos', fase:'1', meses:'M1', resp:'School/SS99', notas:'' },
+  { id:'tt02', canal:'tiktok', nome:'Produzir kits de amostras para creators', fase:'1', meses:'M1–M2', resp:'Moon Jo', notas:'' },
+  { id:'tt03', canal:'tiktok', nome:'Recrutar 10–15 creators (micro-influenciadores)', fase:'1', meses:'M1–M3', resp:'School/SS99', notas:'' },
+  { id:'tt04', canal:'tiktok', nome:'Ativar Spark Ads nos melhores vídeos', fase:'1', meses:'M3–M6', resp:'School/SS99', notas:'' },
+  { id:'tt05', canal:'tiktok', nome:'0% comissão nos primeiros 90 dias', fase:'1', meses:'M1–M3', resp:'Moon Jo', notas:'Negociar com TikTok' },
+  { id:'tt06', canal:'tiktok', nome:'Escalar para 30–50 creators ativos', fase:'2', meses:'M7–M12', resp:'School/SS99', notas:'' },
+  { id:'tt07', canal:'tiktok', nome:'Parceria com 2–3 creators grandes (100k+)', fase:'2', meses:'M8–M12', resp:'School/SS99', notas:'' },
+  { id:'tt08', canal:'tiktok', nome:'Taxa SFP 6% entra em vigor (Mês 4+)', fase:'1', meses:'M4–M18', resp:'Moon Jo', notas:'Custo de plataforma' },
+  { id:'tt09', canal:'tiktok', nome:'Campanhas sazonais com creators', fase:'3', meses:'M13–M18', resp:'School/SS99', notas:'' },
+  { id:'tt10', canal:'tiktok', nome:'Manter programa de afiliados ativo', fase:'3', meses:'M13–M18', resp:'School/SS99', notas:'' },
+  { id:'mk01', canal:'mkt', nome:'Contratar agência MBS (Amazon)', fase:'1', meses:'M1', resp:'Moon Jo', notas:'Aprovação de orçamento no M1' },
+  { id:'mk02', canal:'mkt', nome:'Fotos A+ para produtos prioritários', fase:'1', meses:'M1–M2', resp:'Agência MBS', notas:'' },
+  { id:'mk03', canal:'mkt', nome:'Enviar estoque para FBA (lote inicial)', fase:'1', meses:'M2', resp:'Moon Jo', notas:'' },
+  { id:'mk04', canal:'mkt', nome:'Ativar Sponsored Products (R$ 3k/mês)', fase:'1', meses:'M2–M6', resp:'Agência MBS', notas:'Incluso no fee MBS' },
+  { id:'mk05', canal:'mkt', nome:'Estratégia de primeiras avaliações', fase:'1', meses:'M2–M4', resp:'Agência MBS', notas:'' },
+  { id:'mk06', canal:'mkt', nome:'Ativar Mercado Livre (Linen + Ambience 500ml)', fase:'2', meses:'M7–M8', resp:'Agência MBS', notas:'' },
+  { id:'mk07', canal:'mkt', nome:'Ativar Shopee (menor ticket)', fase:'2', meses:'M8–M9', resp:'Agência MBS', notas:'' },
+  { id:'mk08', canal:'mkt', nome:'Escalar Amazon Ads para R$ 6k/mês', fase:'2', meses:'M7–M12', resp:'Agência MBS', notas:'' },
+  { id:'mk09', canal:'mkt', nome:'3 marketplaces rodando em paralelo', fase:'3', meses:'M13–M18', resp:'Agência MBS', notas:'' },
+  { id:'mk10', canal:'mkt', nome:'Otimização por sazonalidade', fase:'3', meses:'M13–M18', resp:'Agência MBS', notas:'' },
+  { id:'ba01', canal:'b2b_ads', nome:'Definir ICP (cargo, setor, localização)', fase:'1', meses:'M1', resp:'School/SS99', notas:'' },
+  { id:'ba02', canal:'b2b_ads', nome:'Criar página Moon Jo no LinkedIn', fase:'1', meses:'M1', resp:'School/SS99', notas:'' },
+  { id:'ba03', canal:'b2b_ads', nome:'Produzir proposta comercial B2B', fase:'1', meses:'M1–M2', resp:'School/SS99', notas:'' },
+  { id:'ba04', canal:'b2b_ads', nome:'LinkedIn Ads (R$ 3k/mês)', fase:'1', meses:'M2–M18', resp:'School/SS99', notas:'' },
+  { id:'ba05', canal:'b2b_ads', nome:'Fechar primeiros 3–5 contratos B2B', fase:'1', meses:'M3–M6', resp:'Moon Jo', notas:'' },
+  { id:'ba06', canal:'b2b_ads', nome:'Manter LinkedIn Ads em R$ 3k/mês', fase:'2', meses:'M7–M12', resp:'School/SS99', notas:'' },
+  { id:'ba07', canal:'b2b_ads', nome:'Programa de indicação B2B', fase:'2', meses:'M8–M12', resp:'Moon Jo', notas:'' },
+  { id:'ba08', canal:'b2b_ads', nome:'Meta: 10 contratos ativos', fase:'2', meses:'M12', resp:'Moon Jo', notas:'Marco de resultado' },
+  { id:'ba09', canal:'b2b_ads', nome:'Meta: 15–20 contratos ativos', fase:'3', meses:'M18', resp:'Moon Jo', notas:'Marco de resultado' },
+  { id:'ba10', canal:'b2b_ads', nome:'Upsell e renovações B2B', fase:'3', meses:'M13–M18', resp:'Moon Jo', notas:'' },
+  { id:'b101', canal:'b2b_11', nome:'Mapear 15–20 contatos do network', fase:'1', meses:'M1', resp:'Moon Jo', notas:'' },
+  { id:'b102', canal:'b2b_11', nome:'Produzir kits de degustação', fase:'1', meses:'M1–M2', resp:'Moon Jo', notas:'' },
+  { id:'b103', canal:'b2b_11', nome:'3 reuniões/semana com decisores', fase:'1', meses:'M1–M6', resp:'Moon Jo', notas:'' },
+  { id:'b104', canal:'b2b_11', nome:'Follow-up em 48h + proposta customizada', fase:'1', meses:'M1–M6', resp:'Moon Jo', notas:'' },
+  { id:'b105', canal:'b2b_11', nome:'Fechar primeiros 3–5 grandes contas', fase:'1', meses:'M3–M6', resp:'Moon Jo', notas:'' },
+  { id:'b106', canal:'b2b_11', nome:'Expandir para 2° grau de conexões', fase:'2', meses:'M7–M12', resp:'Moon Jo', notas:'' },
+  { id:'b107', canal:'b2b_11', nome:'Parceria com escritórios de arquitetura', fase:'2', meses:'M8–M12', resp:'Moon Jo', notas:'' },
+  { id:'b108', canal:'b2b_11', nome:'Meta: 10 grandes contas ativas', fase:'3', meses:'M13', resp:'Moon Jo', notas:'Marco de resultado' },
+  { id:'b109', canal:'b2b_11', nome:'Foco em renovação e indicações', fase:'3', meses:'M13–M18', resp:'Moon Jo', notas:'' },
+];
+
+const STATUS_CYCLE = ['todo', 'doing', 'done', 'blocked'];
+const STATUS_LABELS = { todo: 'A Fazer', doing: 'Em Andamento', done: 'Concluído', blocked: 'Bloqueado' };
+const CANAL_CLASS = { ecom: 'canal-ecom', tiktok: 'canal-tiktok', mkt: 'canal-mkt', b2b_ads: 'canal-b2b-ads', b2b_11: 'canal-b2b-11' };
+
+// =============================================
+// STATE
+// =============================================
+let taskStatus = {};
+let taskNotes = {};
+let currentCanal = 'ecom';
+let currentFase = 'todas';
+let currentStatusFilter = 'todos';
+let db = null;
+let dbRef = null;
+let noteTimers = {};
+
+// =============================================
+// CONFIG
+// =============================================
+const CONFIG_KEY = 'moonjo_firebase_config';
+
+function loadConfig() {
+  try { return JSON.parse(localStorage.getItem(CONFIG_KEY)); } catch(e) { return null; }
+}
+
+function salvarConfig() {
+  const dbUrl = document.getElementById('setupDbUrl').value.trim();
+  const apiKey = document.getElementById('setupApiKey').value.trim();
+  const projectId = document.getElementById('setupProjectId').value.trim();
+  const errEl = document.getElementById('setupError');
+  if (!dbUrl || !apiKey || !projectId) {
+    errEl.textContent = 'Preencha todos os campos.';
+    errEl.style.display = 'block';
+    return;
+  }
+  const config = { databaseURL: dbUrl, apiKey, projectId, authDomain: `${projectId}.firebaseapp.com` };
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  errEl.style.display = 'none';
+  iniciarFirebase(config);
+}
+window.salvarConfig = salvarConfig;
+
+function mostrarConfig() {
+  document.getElementById('setupOverlay').style.display = 'flex';
+  const cfg = loadConfig();
+  if (cfg) {
+    document.getElementById('setupDbUrl').value = cfg.databaseURL || '';
+    document.getElementById('setupApiKey').value = cfg.apiKey || '';
+    document.getElementById('setupProjectId').value = cfg.projectId || '';
+  }
+}
+window.mostrarConfig = mostrarConfig;
+
+// =============================================
+// FIREBASE
+// =============================================
+function setSyncStatus(state, label) {
+  const dot = document.getElementById('syncDot');
+  const lbl = document.getElementById('syncLabel');
+  dot.className = 'sync-dot ' + state;
+  lbl.textContent = label;
+}
+
+function iniciarFirebase(config) {
+  try {
+    const app = initializeApp(config, 'moonjo-' + Date.now());
+    db = getDatabase(app);
+    dbRef = ref(db, 'moonjo_tasks');
+    setSyncStatus('syncing', 'Conectando...');
+
+    onValue(dbRef, (snapshot) => {
+      const data = snapshot.val() || {};
+      taskStatus = data.status || {};
+      taskNotes = data.notes || {};
+      setSyncStatus('synced', 'Sincronizado');
+      document.getElementById('setupOverlay').style.display = 'none';
+      renderAll();
+    }, (error) => {
+      setSyncStatus('error', 'Erro de conexão');
+      console.error('Firebase error:', error);
+    });
+  } catch(e) {
+    setSyncStatus('error', 'Config inválida');
+    const errEl = document.getElementById('setupError');
+    errEl.textContent = 'Erro: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+function writeToFirebase(updates) {
+  if (!db || !dbRef) return;
+  setSyncStatus('syncing', 'Salvando...');
+  update(dbRef, updates).then(() => {
+    setSyncStatus('synced', 'Sincronizado');
+  }).catch(e => {
+    setSyncStatus('error', 'Erro ao salvar');
+    console.error(e);
+  });
+}
+
+// =============================================
+// INIT
+// =============================================
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('headerDate').textContent = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  renderAll();
+  const config = loadConfig();
+  if (config) {
+    iniciarFirebase(config);
+  } else {
+    document.getElementById('setupOverlay').style.display = 'flex';
+    setSyncStatus('error', 'Não conectado');
+  }
+});
+
+// =============================================
+// RENDER
+// =============================================
+function renderAll() {
+  renderTabs();
+  renderProgressBars();
+  renderSummary();
+  renderBoard();
+}
+
+function renderTabs() {
+  const container = document.getElementById('tabsSection');
+  container.innerHTML = CANAIS.map(c => {
+    const tasks = TASKS_BASE.filter(t => t.canal === c.id);
+    const done = tasks.filter(t => (taskStatus[t.id] || 'todo') === 'done').length;
+    const active = c.id === currentCanal ? 'active' : '';
+    return `<button class="tab-btn ${active}" onclick="setCanal('${c.id}')">
+      <span style="width:8px;height:8px;border-radius:50%;background:${c.color};display:inline-block"></span>
+      ${c.label}
+      <span class="tab-count">${done}/${tasks.length}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderProgressBars() {
+  const container = document.getElementById('progressGrid');
+  container.innerHTML = CANAIS.map(c => {
+    const tasks = TASKS_BASE.filter(t => t.canal === c.id);
+    const done = tasks.filter(t => (taskStatus[t.id] || 'todo') === 'done').length;
+    const pct = tasks.length > 0 ? Math.round((done / tasks.length) * 100) : 0;
+    return `<div class="progress-item">
+      <div class="progress-label">
+        <span>${c.label}</span>
+        <span class="progress-pct">${done}/${tasks.length} <strong>${pct}%</strong></span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" style="width:${pct}%;background:${c.color}"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSummary() {
+  const total = TASKS_BASE.length;
+  const done = TASKS_BASE.filter(t => (taskStatus[t.id] || 'todo') === 'done').length;
+  const doing = TASKS_BASE.filter(t => (taskStatus[t.id] || 'todo') === 'doing').length;
+  const blocked = TASKS_BASE.filter(t => (taskStatus[t.id] || 'todo') === 'blocked').length;
+  const todo = total - done - doing - blocked;
+  const pct = Math.round((done / total) * 100);
+  document.getElementById('summaryBar').innerHTML = `
+    <div class="summary-item"><div><div class="summary-num">${total}</div><div class="summary-lbl">Total</div></div></div>
+    <div class="summary-item"><div><div class="summary-num" style="color:#CCC">${todo}</div><div class="summary-lbl">A Fazer</div></div></div>
+    <div class="summary-item"><div><div class="summary-num" style="color:#F5C518">${doing}</div><div class="summary-lbl">Em Andamento</div></div></div>
+    <div class="summary-item"><div><div class="summary-num" style="color:#1A7A3C">${done}</div><div class="summary-lbl">Concluídas</div></div></div>
+    <div class="summary-item"><div><div class="summary-num" style="color:#E63946">${blocked}</div><div class="summary-lbl">Bloqueadas</div></div></div>
+    <div class="summary-item" style="margin-left:auto"><div><div class="summary-num">${pct}%</div><div class="summary-lbl">Progresso Geral</div></div></div>
+  `;
+}
+
+function renderBoard() {
+  let tasks = TASKS_BASE.filter(t => t.canal === currentCanal);
+  if (currentFase !== 'todas') tasks = tasks.filter(t => t.fase === currentFase);
+  if (currentStatusFilter !== 'todos') tasks = tasks.filter(t => (taskStatus[t.id] || 'todo') === currentStatusFilter);
+
+  const byStatus = { todo: [], doing: [], done: [], blocked: [] };
+  tasks.forEach(t => { const s = taskStatus[t.id] || 'todo'; byStatus[s].push(t); });
+
+  const cols = ['todo', 'doing', 'done', 'blocked'];
+  const colLabels = { todo: 'A Fazer', doing: 'Em Andamento', done: 'Concluído', blocked: 'Bloqueado' };
+  const colClass = { todo: 'col-todo', doing: 'col-doing', done: 'col-done', blocked: 'col-blocked' };
+
+  document.getElementById('columnsGrid').innerHTML = cols.map(s => {
+    const list = byStatus[s];
+    const cards = list.length === 0
+      ? `<div class="empty-col">Nenhuma tarefa aqui</div>`
+      : list.map(t => taskCard(t, s)).join('');
+    return `<div class="${colClass[s]}">
+      <div class="col-header"><span>${colLabels[s]}</span><span class="col-count">${list.length}</span></div>
+      ${cards}
+    </div>`;
+  }).join('');
+}
+
+function taskCard(task, status) {
+  const phaseLabels = { '1': 'Fase 1', '2': 'Fase 2', '3': 'Fase 3' };
+  const nextStatus = STATUS_CYCLE[(STATUS_CYCLE.indexOf(status) + 1) % STATUS_CYCLE.length];
+  const canalClass = CANAL_CLASS[task.canal] || '';
+  const presetNote = task.notas ? `<div class="task-notes">${task.notas}</div>` : '';
+  const userNote = taskNotes[task.id] || '';
+  const hasNote = userNote.trim().length > 0;
+  const notesBtnClass = hasNote ? 'btn-note has-note' : 'btn-note';
+  const notesBtnLabel = hasNote ? '✎ Ver Nota' : '+ Nota';
+  return `<div class="task-card ${canalClass}" id="card-${task.id}" data-task-id="${task.id}">
+    <div class="status-hint task-clickable">→ ${STATUS_LABELS[nextStatus]}</div>
+    <div class="task-name task-clickable">${task.nome}</div>
+    <div class="task-meta task-clickable">
+      <span class="task-phase phase-${task.fase}">${phaseLabels[task.fase]}</span>
+      <span class="task-months">${task.meses}</span>
+    </div>
+    <div class="task-resp task-clickable">${task.resp}</div>
+    ${presetNote}
+    <div class="task-footer">
+      <button class="${notesBtnClass}" data-note-id="${task.id}">${notesBtnLabel}</button>
+    </div>
+    <div class="note-area" id="note-area-${task.id}">
+      <textarea class="note-textarea" id="note-ta-${task.id}" placeholder="Adicione observações, links, decisões..." oninput="autoSaveNote('${task.id}')">${userNote}</textarea>
+      <div class="note-saved-indicator" id="note-saved-${task.id}">✓ Salvo</div>
+    </div>
+  </div>`;
+}
+
+// =============================================
+// EVENT DELEGATION
+// =============================================
+document.addEventListener('click', function(e) {
+  const noteBtn = e.target.closest('[data-note-id]');
+  if (noteBtn) { e.stopPropagation(); toggleNote(noteBtn.dataset.noteId); return; }
+  if (e.target.tagName === 'TEXTAREA') return;
+  const card = e.target.closest('[data-task-id]');
+  if (card && e.target.closest('.task-clickable')) { cycleStatus(card.dataset.taskId); return; }
+});
+
+// =============================================
+// INTERACTIONS
+// =============================================
+function toggleNote(taskId) {
+  const area = document.getElementById('note-area-' + taskId);
+  if (!area) return;
+  area.classList.toggle('open');
+  if (area.classList.contains('open')) {
+    const ta = document.getElementById('note-ta-' + taskId);
+    if (ta) setTimeout(() => ta.focus(), 50);
+  }
+}
+window.toggleNote = toggleNote;
+
+function autoSaveNote(taskId) {
+  clearTimeout(noteTimers[taskId]);
+  noteTimers[taskId] = setTimeout(() => {
+    const ta = document.getElementById('note-ta-' + taskId);
+    if (!ta) return;
+    const val = ta.value;
+    taskNotes[taskId] = val;
+    writeToFirebase({ [`notes/${taskId}`]: val });
+    const card = document.getElementById('card-' + taskId);
+    if (card) {
+      const btn = card.querySelector('.btn-note');
+      if (btn) {
+        if (val.trim().length > 0) { btn.classList.add('has-note'); btn.textContent = '✎ Ver Nota'; }
+        else { btn.classList.remove('has-note'); btn.textContent = '+ Nota'; }
+      }
+    }
+    const ind = document.getElementById('note-saved-' + taskId);
+    if (ind) { ind.style.display = 'block'; setTimeout(() => { ind.style.display = 'none'; }, 1500); }
+  }, 600);
+}
+window.autoSaveNote = autoSaveNote;
+
+function cycleStatus(taskId) {
+  const current = taskStatus[taskId] || 'todo';
+  const next = STATUS_CYCLE[(STATUS_CYCLE.indexOf(current) + 1) % STATUS_CYCLE.length];
+  taskStatus[taskId] = next;
+  writeToFirebase({ [`status/${taskId}`]: next });
+  renderAll();
+}
+
+function setCanal(canal) { currentCanal = canal; renderTabs(); renderBoard(); }
+window.setCanal = setCanal;
+
+function setFase(fase) {
+  currentFase = fase;
+  document.querySelectorAll('[id^="fase-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('fase-' + fase).classList.add('active');
+  renderBoard();
+}
+window.setFase = setFase;
+
+function setStatusFilter(sf) {
+  currentStatusFilter = sf;
+  document.querySelectorAll('[id^="sf-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('sf-' + sf).classList.add('active');
+  renderBoard();
+}
+window.setStatusFilter = setStatusFilter;
+
+</script>
+</body>
+</html>
